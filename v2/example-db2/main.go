@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -17,7 +18,7 @@ const (
 	MAX_DATA_LEN     = 1024
 )
 
-var useinifile bool
+var useinifile = flag.Bool("inifile", false, "connect with SQLConnect using the odbc.ini file from DSNAOINI")
 
 func getFunc(dll *utils.Dll, str string) uintptr {
 	fp, e := dll.Sym(str)
@@ -39,12 +40,12 @@ func foo() {
 	var dll utils.Dll
 	var e error
 	sqlstmt := []byte("SELECT * FROM DSN81210.EMP")
-	if len(os.Args) > 1 {
-		sqlstmt = []byte(os.Args[1])
+	if flag.NArg() > 0 {
+		sqlstmt = []byte(flag.Arg(0))
 	}
 	e = dll.Open("DSNAO64C")
 	if e != nil {
-		fmt.Fprintf(os.Stderr, "Failed to load DLL %s\n", "DSNAO64C")
+		fmt.Fprintf(os.Stderr, "Failed to load DLL DSNAO64C: %v\n", e)
 		os.Exit(1)
 	}
 	defer func() {
@@ -75,28 +76,21 @@ func foo() {
 		return
 	}
 
-	if useinifile {
+	if *useinifile {
+		// SQLConnect takes the connection details from DSNAOINI.
 		rc = SQLRETURN(utils.CfuncEbcdic(getFunc(&dll, "SQLConnect"), uintptr(hdbc), 0, 0, 0, 0, 0, 0))
 		showSqlError(&dll, rc, "SQLConnect", SQLHANDLE(hdbc), SQL_HANDLE_DBC)
 		fmt.Fprintf(os.Stderr, "SQLConnect rc %d\n", rc)
 	} else {
 		cstr := "dsn=DB2C;PWD=;bitdata=2;optimizefornrows=30;CURRENTAPPENSCH=ASCII;FLOAT=IEEE;THREADSAFE=1;PLANNAME=DSNACLI;MVSATTACHTYPE=RRSAF"
-		if false {
-			connectstring := []byte(cstr)
-			var outstring [SQL_MAX_OPTION_STRING_LENGTH]byte
-			outlen := SQLUSMALLINT(len(outstring))
-			rc = SQLRETURN(utils.CfuncEbcdic(getFunc(&dll, "SQLDriverConnect"), uintptr(hdbc), 0, uintptr(unsafe.Pointer(&connectstring[0])), uintptr(len(connectstring)), uintptr(unsafe.Pointer(&outstring[0])), uintptr(unsafe.Pointer(&outlen)), SQL_DRIVER_NOPROMPT))
-			showSqlError(&dll, rc, "SQLDriverConnect", SQLHANDLE(hdbc), SQL_HANDLE_DBC)
-			fmt.Fprintf(os.Stderr, "SQLDriverConnect rc %d\n", rc)
-		} else {
-			println("using utf 16 version")
-			connectstring := utf16.Encode([]rune(cstr))
-			var outstring [SQL_MAX_OPTION_STRING_LENGTH]byte
-			outlen := SQLUSMALLINT(len(outstring))
-			rc = SQLRETURN(utils.CfuncEbcdic(getFunc(&dll, "SQLDriverConnectW"), uintptr(hdbc), 0, uintptr(unsafe.Pointer(&connectstring[0])), uintptr(2*len(connectstring)), uintptr(unsafe.Pointer(&outstring[0])), uintptr(unsafe.Pointer(&outlen)), SQL_DRIVER_NOPROMPT)) // 2*len([]uin16) is size in bytes
-			showSqlError(&dll, rc, "SQLDriverConnectW", SQLHANDLE(hdbc), SQL_HANDLE_DBC)
-			fmt.Fprintf(os.Stderr, "SQLDriverConnectW rc %d\n", rc)
-		}
+		// Use the wide-character entry point with a UTF-16 connection string.
+		fmt.Println("using UTF-16 SQLDriverConnectW")
+		connectstring := utf16.Encode([]rune(cstr))
+		var outstring [SQL_MAX_OPTION_STRING_LENGTH]byte
+		outlen := SQLUSMALLINT(len(outstring))
+		rc = SQLRETURN(utils.CfuncEbcdic(getFunc(&dll, "SQLDriverConnectW"), uintptr(hdbc), 0, uintptr(unsafe.Pointer(&connectstring[0])), uintptr(2*len(connectstring)), uintptr(unsafe.Pointer(&outstring[0])), uintptr(unsafe.Pointer(&outlen)), SQL_DRIVER_NOPROMPT))
+		showSqlError(&dll, rc, "SQLDriverConnectW", SQLHANDLE(hdbc), SQL_HANDLE_DBC)
+		fmt.Fprintf(os.Stderr, "SQLDriverConnectW rc %d\n", rc)
 	}
 	if rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO && rc != SQL_NO_DATA {
 		return
@@ -190,36 +184,36 @@ func foo() {
 }
 
 func showSqlError(dll *utils.Dll, er SQLRETURN, message string, h SQLHANDLE, typ SQLSMALLINT) {
-	if er != SQL_SUCCESS && er != SQL_SUCCESS_WITH_INFO && er != SQL_NO_DATA {
+	if er == SQL_SUCCESS || er == SQL_SUCCESS_WITH_INFO || er == SQL_NO_DATA {
+		return
+	}
+	SQLGetDiagRec := getFunc(dll, "SQLGetDiagRec")
+	fmt.Fprintf(os.Stderr, "Error: %s\n", message)
+	for rec := SQLSMALLINT(1); ; rec++ {
 		var sqlstate [6]byte
+		var nativeError SQLINTEGER
 		var msg [SQL_MAX_MESSAGE_LENGTH]byte
-		var errno SQLINTEGER
 		var msglen SQLSMALLINT
-		var i SQLSMALLINT
-		SQLGetDiagRec := getFunc(dll, "SQLGetDiagRec")
-		fmt.Fprintf(os.Stderr, "Error: %s\n", message)
-		rc := SQLRETURN(utils.CfuncEbcdic(SQLGetDiagRec, uintptr(typ), uintptr(h), uintptr(1),
+		rc := SQLRETURN(utils.CfuncEbcdic(SQLGetDiagRec, uintptr(typ), uintptr(h), uintptr(rec),
 			uintptr(unsafe.Pointer(&sqlstate)),
-			uintptr(unsafe.Pointer(&errno)),
+			uintptr(unsafe.Pointer(&nativeError)),
 			uintptr(unsafe.Pointer(&msg[0])),
 			uintptr(len(msg)),
 			uintptr(unsafe.Pointer(&msglen))))
-		for i = 2; rc != SQL_NO_DATA; i++ {
-			fmt.Fprintf(os.Stderr, "SQLSTATE: %s\n", string(sqlstate[:5]))
-			fmt.Fprintf(os.Stderr, "error: %d\n", int(errno))
-			fmt.Fprintf(os.Stderr, "%s\n", string(msg[:msglen]))
-			rc = SQLRETURN(utils.CfuncEbcdic(SQLGetDiagRec, uintptr(typ), uintptr(h), uintptr(i),
-				uintptr(unsafe.Pointer(&sqlstate)),
-				uintptr(unsafe.Pointer(&errno)),
-				uintptr(unsafe.Pointer(&msg[0])),
-				uintptr(len(msg)),
-				uintptr(unsafe.Pointer(&msglen))))
+		if rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO {
+			break
 		}
-
+		msgLen := int(msglen)
+		if msgLen < 0 || msgLen > len(msg) {
+			msgLen = 0
+		}
+		fmt.Fprintf(os.Stderr, "SQLSTATE: %s\n", string(sqlstate[:5]))
+		fmt.Fprintf(os.Stderr, "error: %d\n", int(nativeError))
+		fmt.Fprintf(os.Stderr, "%s\n", string(msg[:msgLen]))
 	}
-	return
 }
 
 func main() {
+	flag.Parse()
 	foo()
 }

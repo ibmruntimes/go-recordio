@@ -34,8 +34,12 @@ type PLIST struct {
 
 func main() {
 	// Set up PLIST
-	siz := (int((reflect.TypeOf((*PLIST)(nil)).Elem()).Size()))
+	siz := int(reflect.TypeOf((*PLIST)(nil)).Elem().Size())
 	plist31 := (*PLIST)(unsafe.Pointer(utils.Malloc31(siz)))
+	if plist31 == nil {
+		fmt.Println("Failed to allocate 31-bit storage")
+		return
+	}
 	plist31.list[0] = uint32(0x7fffffff & uintptr(unsafe.Pointer(&plist31.Workarea)))
 	plist31.list[1] = uint32(0x7fffffff & uintptr(unsafe.Pointer(&plist31.SafRcAlet)))
 	plist31.list[2] = uint32(0x7fffffff & uintptr(unsafe.Pointer(&plist31.Rc)))

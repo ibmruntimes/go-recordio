@@ -514,6 +514,7 @@ func (d *Dll) ResolveAll() error {
 
 	return nil
 }
+
 // IFAUSAGE Constants
 const (
 	IfausageRequestRegister      = 1

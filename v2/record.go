@@ -5,6 +5,9 @@
 //go:build zos
 // +build zos
 
+// Package zosrecordio provides record I/O for VSAM data sets, PDS members and
+// sequential data sets on z/OS. It calls the LE C stdio record interface
+// (fopen, fread, fwrite, fupdate, fdelrec, flocate) without cgo.
 package zosrecordio
 
 import (
@@ -45,12 +48,13 @@ type RecordStream struct {
 	s uintptr
 }
 
-// Used to determine if the stream has a valid idetifier
+// Nil reports whether the stream has no valid file pointer.
 func (rs RecordStream) Nil() bool {
 	return rs.s == 0
 }
 
-// Fopen takes a name and mode as strings  and returns a RecordStream.
+// Fopen opens fname with the given mode and returns a RecordStream.
+// Both strings are null terminated before the call to fopen_a.
 func Fopen(fname string, mode string) (rs RecordStream) {
 	fnameBytes := []byte(fname + "\x00")
 	modeBytes := []byte(mode + "\x00")
@@ -63,7 +67,8 @@ func Fopen(fname string, mode string) (rs RecordStream) {
 	return rs
 }
 
-// Freopen behaves the same as Fopen, but takes a previously used RecordStream
+// Freopen behaves the same as Fopen, but reuses a previously used
+// RecordStream.
 func Freopen(fname string, mode string, rs RecordStream) (rso RecordStream) {
 	fnameBytes := []byte(fname + "\x00")
 	modeBytes := []byte(mode + "\x00")
@@ -77,8 +82,20 @@ func Freopen(fname string, mode string, rs RecordStream) (rso RecordStream) {
 	return rso
 }
 
-// Flocate locates a record by Key, received as a byte slice
-// Returns 0 if successful, otherwise EOF
+// Fdopen creates a RecordStream from an open file descriptor, using the same
+// mode syntax as Fopen (for example "rb,type=record").
+func Fdopen(fd uintptr, mode string) (rs RecordStream) {
+	modeBytes := []byte(mode + "\x00")
+	cleanup := disableAsyncPreempt()
+	defer cleanup()
+	ret := runtime.CallLeFuncByPtr(runtime.XplinkLibvec+utils.SYS___FDOPEN_A<<4,
+		[]uintptr{fd, uintptr(unsafe.Pointer(&modeBytes[0]))})
+	rs.s = ret
+	return rs
+}
+
+// Flocate locates a record by key using the given LocOptions.
+// It returns 0 on success and a non-zero value otherwise.
 func (rs RecordStream) Flocate(key []byte, options LocOptions) int {
 	cleanup := disableAsyncPreempt()
 	defer cleanup()
@@ -90,8 +107,8 @@ func (rs RecordStream) Flocate(key []byte, options LocOptions) int {
 }
 
 // Fread reads a record.
-// If the buffer is not big enough, the record will be truncated.
-// The actual number of bytes read is returned
+// If the buffer is not big enough, the record is truncated.
+// The actual number of bytes read is returned.
 func (rs RecordStream) Fread(buffer []byte) int {
 	cleanup := disableAsyncPreempt()
 	defer cleanup()
@@ -103,8 +120,9 @@ func (rs RecordStream) Fread(buffer []byte) int {
 	return int(ret)
 }
 
-// Fdelrec deletes the last read record
-// Returns 0 if successful, otherwise non-zero
+// Fdelrec deletes the last read record.
+// It returns 0 on success and a non-zero value otherwise.
+// Delete is supported for KSDS and RRDS, not for ESDS.
 func (rs RecordStream) Fdelrec() int {
 	cleanup := disableAsyncPreempt()
 	defer cleanup()
@@ -113,7 +131,7 @@ func (rs RecordStream) Fdelrec() int {
 	return int(ret)
 }
 
-// Feof returns the last set EOF flag value
+// Feof reports whether the EOF indicator is set for the stream.
 func (rs RecordStream) Feof() bool {
 	cleanup := disableAsyncPreempt()
 	defer cleanup()
@@ -122,7 +140,7 @@ func (rs RecordStream) Feof() bool {
 	return int(ret) != 0
 }
 
-// Ferror returns the last set error value
+// Ferror returns the current error status of the stream, or nil.
 func (rs RecordStream) Ferror() error {
 	cleanup := disableAsyncPreempt()
 	defer cleanup()
@@ -135,8 +153,8 @@ func (rs RecordStream) Ferror() error {
 	}
 }
 
-// Fupdate updates the last read record to be the new record value in buffer
-// It returns the size of the updated record
+// Fupdate updates the last read record with the contents of buffer.
+// It returns the size of the updated record.
 func (rs RecordStream) Fupdate(buffer []byte) int {
 	cleanup := disableAsyncPreempt()
 	defer cleanup()
@@ -149,7 +167,7 @@ func (rs RecordStream) Fupdate(buffer []byte) int {
 
 // Fwrite writes one record contained in buffer to the rs stream.
 // It returns the number of bytes written.
-// Note, teh size of the record is the size of the slice.
+// The size of the record is the size of the slice.
 func (rs RecordStream) Fwrite(buffer []byte) int {
 	cleanup := disableAsyncPreempt()
 	defer cleanup()
@@ -170,19 +188,19 @@ func (rs RecordStream) Fclose() int {
 	return int(ret)
 }
 
-// The equivalent of STDIN
+// Stdin returns a RecordStream for standard input.
 func Stdin() (rs RecordStream) {
 	rs.s = stdio_filep(0)
 	return rs
 }
 
-// The equivalent of STDOUT
+// Stdout returns a RecordStream for standard output.
 func Stdout() (rs RecordStream) {
 	rs.s = stdio_filep(1)
 	return rs
 }
 
-// The equivalent of STDERR
+// Stderr returns a RecordStream for standard error.
 func Stderr() (rs RecordStream) {
 	rs.s = stdio_filep(2)
 	return rs

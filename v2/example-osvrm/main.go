@@ -106,6 +106,10 @@ func main() {
 	}
 
 	ecvt := peek32(cvt + cvtECVT)
+	if ecvt == 0 {
+		fmt.Fprintln(os.Stderr, "ECVT pointer is null")
+		os.Exit(1)
+	}
 	pnam := strings.TrimRight(e2a(peek(ecvt+ecvtPNam, 16)), " ")
 	ver := e2a(peek(ecvt+ecvtPVer, 2))
 	rel := e2a(peek(ecvt+ecvtPRel, 2))

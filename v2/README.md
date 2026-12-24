@@ -1,106 +1,230 @@
-# Scope
-Record I/O in Go: a Go module for record I/O in VSAM databases directly from Go (no need for cgo)
+# go-recordio v2
 
-# Usage
+Package `github.com/ibmruntimes/go-recordio/v2` provides record I/O for z/OS and
+low-level access to z/OS system services from Go. All active development
+happens in `v2/`. The root module is legacy and frozen. See `../README.md` for
+the v1 to v2 migration notes.
 
-THe following interfaces are defined:
+The package targets z/OS only. It uses `//go:build zos`, and its source files
+do not build on Linux, Windows or other operating systems.
 
-```
-// Fopen takes a name and mode as byte slices and returns a RecordStream.
-// Note that the strings encoded in thee slices must be null terminated.
-// The utility function ConvertStringToSlice automatically null-terminates.
-func Fopen(fname []byte, mode []byte) (rs RecordStream)
+## Installation
 
-
-// Freopen behaves the same as Fopen, but takes a previously used RecordStream
-func Freopen(fname []byte, mode []byte, rs RecordStream) (rso RecordStream)
-
-
-// Flocate locates a record by Key, received as a byte slice
-// Returns 0 if successful, otherwise EOF
-func  (rs RecordStream) Flocate(key []byte, options int) int
-
-
-// Fread reads a record.
-// If the buffer is not big enough, the record will be truncated.
-// The actual number of bytes read is returned
-func  (rs RecordStream) Fread(buffer []byte) int
-
-
-// Fdelrec deletes the last read record
-// Returns 0 if successful, otherwise non-zero
-func  (rs RecordStream) Fdelrec() int
-
-
-// Feof returns true if the last set EOF flag value is EOF
-func  (rs RecordStream) Feof() bool
-
-
-// Ferror returns the last set error value
-func  (rs RecordStream) Ferror() error
-
-
-// Fupdate updates the last read record to be the new record value in buffer
-// It returns the size of the updated record
-func  (rs RecordStream) Fupdate(buffer []byte) int
-
-
-//Fwrite writes one record contained in buffer to the rs stream.
-// It returns the number of bytes written.
-// Note, the size of the record is the size of the slice.
-func  (rs RecordStream) Fwrite(buffer []byte) int
-
-
-// Fclose closes the stream. Returns 0 if successful, otherwise EOF.
-func  (rs RecordStream) Fclose() int
-
+```bash
+go get github.com/ibmruntimes/go-recordio/v2
 ```
 
-Utility Functions
-
-When doing record i/o one would typically use a language structure to represent the record.
-In C one would use a struct, and then cast the struct to and from a byte array as needed to
-use as arguments to the various functions in the language environment. In Go, that kind of
-casting isn't normally available, so some similar conversions routines are provided here.
-
-```
-// ConvertStringToSlice copies the string into the given slice.
-// Always includeds a null terminator in the copy.
-// Returns a new empty slice if the string doesn't fit.
-func ConvertStringToSlice(s string, bi []byte) (bo []byte)
-
-
-// ConvertStructToSlice returns a byte slice that shares storage
-// with the incoming struct. The length of the slice will be
-// exactly the size of the struct.
-func ConvertStructToSlice(i interface{}) (slice []byte)
-
-
-// ConvertSliceToStruc returns an interface that can be type asserted to be the
-// same type as the incoming pointer to struct "i".
-// The pointer that results from such a type assertion will share storage
-// with the incoming byte slice "bi". The struct size is the second returned value.
-// Thus the following sequence leaves buffp as a pointer to a FixedHeader struct
-// that shares storage with myBigSlice[:buffSize]:
-// var buffp *FixedHeader_T
-// buffp_, buffSize := zosrecordio.ConvertSliceToStruct(buffp, myBigSlice)
-// buffp = buffp_.(*FixedHeader_T)
-// Note: if the  incoming slice isn't big enough, it returns <nil, 0>.
-func ConvertSliceToStruct(i interface{}, bi []byte) (interface{}, int)
+```go
+import zosrecordio "github.com/ibmruntimes/go-recordio/v2"
 ```
 
+The package needs Go 1.18 or later because the utility functions use generics.
+It calls LE C functions through `runtime.CallLeFuncByPtr` and needs no cgo.
 
-Example
+## Record I/O
 
-In the example directory is a program that can be built with "go build test.go". It exercises nearly all the interfaces using a struct inspired by the blog "VSAM: The no-charge z/OS DB" by Mike Fulton (https://makingdeveloperslivesbetter.wordpress.com/2021/03/17/vsam-the-no-charge-z-os-db/). To run this example program, provide an argument with the name of the KEY.PATH dataset for your VSAM cluster. For example, if your cluster is HLQ.TESTDB then the program would be invoked as:
+`Fopen` opens a data set in record mode. Names and modes are Go strings, and
+the package adds the null terminator before calling `fopen_a`. Records are byte
+slices. The package does no code page conversion; use `utils.EtoA` and
+`utils.AtoE` when a record contains EBCDIC or ASCII text.
 
+```go
+stream := zosrecordio.Fopen("//'HLQ.TEST.KSDS'", "rb+,type=record")
+if stream.Nil() {
+    utils.Perror()
+    return
+}
+defer stream.Fclose()
+
+var record [80]byte
+for {
+    n := stream.Fread(record[:])
+    if n <= 0 {
+        break
+    }
+    utils.EtoA(record[:n])
+    fmt.Println(string(record[:n]))
+}
+if err := stream.Ferror(); err != nil {
+    log.Println("read error:", err)
+}
 ```
-./test "//'HLQ.TESTDB.KEY.PATH'"
+
+Common modes are `"rb,type=record"`, `"rb+,type=record"` and
+`"wb,type=record"`. Sequential data sets and PDS members can also specify DCB
+attributes, for example `"rb, lrecl=80, blksize=80, recfm=fb, type=record"`.
+
+### Types and constants
+
+```go
+const EOF = -1
+
+type LocOptions int
+
+const (
+    Loc_RBA_EQ      LocOptions = iota // locate by RBA
+    Loc_KEY_FIRST                     // first record
+    Loc_KEY_LAST                      // last record
+    Loc_KEY_EQ                        // key equal, forward
+    Loc_KEY_EQ_BWD                    // key equal, backward
+    Loc_KEY_GE                        // key greater than or equal
+    Loc_RBA_EQ_BWD                    // locate by RBA, backward
+)
+
+type RecordStream struct {
+    // contains an unexported file pointer
+}
 ```
 
-You can create such a VSAM database using the crtvsamxsysvar script from the source: 
-```
-git@github.com:MikeFultonDev/samples.git, branch Xsysvar.
+### Functions
 
+```go
+func Fopen(fname string, mode string) RecordStream
+func Freopen(fname string, mode string, rs RecordStream) RecordStream
+func Fdopen(fd uintptr, mode string) RecordStream
+func Stdin() RecordStream
+func Stdout() RecordStream
+func Stderr() RecordStream
 ```
-Note: to use this you also need Z Open Automation Utilities (ZOAU) installed.
+
+`Fopen` opens a data set. `Freopen` reuses a `RecordStream` and opens another
+name or mode. `Fdopen` wraps an existing file descriptor with the same mode
+syntax as `Fopen`. `Stdin`, `Stdout` and `Stderr` return streams for the LE
+standard streams.
+
+### Methods
+
+```go
+func (rs RecordStream) Nil() bool
+func (rs RecordStream) Flocate(key []byte, options LocOptions) int
+func (rs RecordStream) Fread(buffer []byte) int
+func (rs RecordStream) Fwrite(buffer []byte) int
+func (rs RecordStream) Fupdate(buffer []byte) int
+func (rs RecordStream) Fdelrec() int
+func (rs RecordStream) Feof() bool
+func (rs RecordStream) Ferror() error
+func (rs RecordStream) Fclose() int
+```
+
+* `Nil` reports whether the stream has no valid file pointer.
+* `Fread` reads one record and returns the number of bytes read. A short buffer
+  truncates the record. Check `Feof` and `Ferror` after the loop because a zero
+  return can mean EOF or an error.
+* `Fwrite` writes one record. The record size is the length of the slice.
+* `Fupdate` replaces the last record read with the contents of the buffer and
+  returns the updated record size.
+* `Fdelrec` deletes the last record read. Deletion works for KSDS and RRDS.
+  ESDS does not support deletion and returns an error.
+* `Flocate` positions the stream by key or RBA according to `LocOptions`. It
+  returns 0 on success.
+* `Feof` reports the EOF indicator, and `Ferror` returns the current error as a
+  `syscall.Errno` or `nil`.
+* `Fclose` closes the stream and returns 0 on success.
+
+### ESDS notes
+
+A VSAM ESDS (entry-sequenced data set) behaves like a sequential data set with
+record I/O. `Fwrite` appends records, `Fread` reads records in order, and
+`Flocate(rba, Loc_RBA_EQ)` positions by relative byte address. Pass the RBA as a
+right-justified binary value of 4 or 8 bytes. Define the cluster with
+`NONINDEXED` in IDCAMS, because `DEFINE CLUSTER` defaults to a KSDS. See
+`example-recordio/README.md` and `example-recordio/testesds.go`.
+
+### Async preemption guard
+
+Every record I/O call blocks SIGURG on the calling OS thread while it runs.
+This prevents the Go asynchronous preemption signal from interrupting an LE C
+call, which could otherwise cause a SIGILL or ABEND on z/OS. The guard is
+internal to the package.
+
+## Utility package
+
+`github.com/ibmruntimes/go-recordio/v2/utils` provides the helpers that the
+examples use for direct z/OS system calls, DLL loading, AMODE handling and
+EBCDIC conversion. It is z/OS only as well. See `utils/README.md` for the full
+API reference. The main groups are:
+
+* `Clib`, `Cfunc` and `CfuncEbcdic` call LE library functions and DLL functions.
+* `Malloc24`, `Malloc31`, `Malloc64` and `Free` manage storage for AMODE 24 and
+  31 callers.
+* `LoadMod`, `ModuleInfo.Call` and `ModuleInfo.Free` invoke load modules.
+* `utils.Dll` loads DLLs with `dlopen`, resolves symbols and enumerates the
+  exported function table.
+* `Bpxcall`, `Iefssreq` and the `Ifausage*` functions invoke z/OS assembly and
+  supervisor services.
+* `ConvertTypeToSlice`, `ConvertSliceToType` and the related generics overlay
+  Go structs on byte slices.
+* `EtoA` and `AtoE` convert bytes in place between EBCDIC and ASCII.
+
+## EzNoSQL package
+
+`github.com/ibmruntimes/go-recordio/v2/eznosql` binds the znsq C API of
+`libigwznsqd64.so` for JSON VSAMDB databases on z/OS 2.4 or later. Data set
+names and SMS class names are EBCDIC. JSON documents, key names and key values
+are UTF-8. Reason codes `X'34'`, `X'35'` and `X'36'` are informational and
+arrive with valid data. See `eznosql` package documentation and
+`example-vsamdb/README.md`.
+
+## Examples
+
+Each directory contains a standalone example. Some examples need extra z/OS
+components, so read the README in the directory before running it.
+
+| Directory | Shows |
+|---|---|
+| `example-cobol` | Calls a 64-bit COBOL DLL with `utils.Dll` and `utils.Cfunc`. |
+| `example-cobol-cgo` | Calls the same COBOL DLL with cgo. |
+| `example-cobol-cgocb` | Passes a Go callback to a COBOL DLL. |
+| `example-cobol-pipe` | Drives an AMODE 31 COBOL calculator over pipes. |
+| `example-codepage` | Overrides `utils.EtoA` and `utils.AtoE` with CCSID 037 tables. |
+| `example-csvdynl` | Calls CSVDYNL with `utils.Pc31` and lists the current LNKLST. |
+| `example-db2` | Loads the DB2 ODBC CLI DLL and runs a query. |
+| `example-dvm` | Calls the DVM server module `AVZCLIEN` with a 31-bit parameter list. |
+| `example-gskcms64` | Loads GSKCMS64 and exports certificates from a keyring. |
+| `example-ieantrt` | Calls the AMODE 31 module IEANTRT to check syslogd. |
+| `example-iefssreq` | Calls the IEFSSREQ macro through Go assembly. |
+| `example-ifausage` | Uses the IFAUSAGE wrapper (`SVC 109`). |
+| `example-loaddll` | Loads the CDA DWARF DLL and lists its sections. |
+| `example-loadmod` | Loads and calls AMODE 24, 31 and 64 load modules. |
+| `example-osvrm` | Reads CVT and ECVT control blocks to print the z/OS VRM. |
+| `example-pstree` | Calls BPX4GTH to print a process tree. |
+| `example-racfapi` | Calls the AMODE 31 module IRRSIM00. |
+| `example-recordio` | Record I/O examples for VSAM, PDS, ESDS and batch mode. |
+| `example-vsamdb` | Uses the EzNoSQL JSON VSAMDB API. |
+
+Build a single example from `v2/`:
+
+```bash
+go build ./example-osvrm
+```
+
+`example-recordio` contains several programs that share one directory, so build
+each file on its own:
+
+```bash
+cd example-recordio
+go build test.go
+go build testpds.go
+go build testesds.go
+```
+
+The cgo COBOL examples need the COBOL DLLs from their `dotest` scripts. The
+`example-recordio` batch programs are meant to run as JCL jobs and need the
+JCL from `gobatch.jcl`.
+
+Run the package test on z/OS:
+
+```bash
+go test .
+```
+
+## Batch mode
+
+Batch execution of Go programs is not officially supported. The `batch1.go`
+and `batch2.go` examples show how to read SYSIN and write SYSPRINT with record
+I/O from a z/OS batch job. They are demonstrations, not a supported runtime
+mode.
+
+## License
+
+BSD style. See `LICENSE` in this directory.

@@ -2,10 +2,10 @@ package main
 
 import (
 	"fmt"
+	"github.com/ibmruntimes/go-recordio/v2/utils"
 	"log"
 	"reflect"
 	"unsafe"
-	"github.com/ibmruntimes/go-recordio/v2/utils"
 )
 
 type Ssvi struct {

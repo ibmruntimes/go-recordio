@@ -20,10 +20,10 @@ func main() {
 	cstr := C.CString(str)
 	defer C.free(unsafe.Pointer(cstr))
 
-	runtime.LockOSThread()   // lock thread
-	utils.ThreadEbcdicMode() // COBOL must run in ebcdic
+	runtime.LockOSThread() // lock thread
+	defer runtime.UnlockOSThread()
+	utils.ThreadEbcdicMode() // COBOL must run in EBCDIC
+	defer utils.ThreadAsciiMode()
 	ret := C.XDUMP(cstr, C.int(len(str)))
-	utils.ThreadAsciiMode()  // restore
-	runtime.UnlockOSThread() // unlock thread
 	fmt.Printf("Call COBOL XDUMP returns %d\n", ret)
 }

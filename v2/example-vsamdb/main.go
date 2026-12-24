@@ -52,7 +52,9 @@ var (
 // quote returns the JSON quoted form of a key name or key value, the way the
 // VSAMDB APIs expect them.
 func quote(s string) string {
-	return `"` + s + `"`
+	b, err := json.Marshal(s)
+	fatal(err)
+	return string(b)
 }
 
 // fatal stops the program with the given error, if any.
@@ -129,7 +131,6 @@ func main() {
 		Timeout:   5,
 	})
 	must(err)
-	defer eznosql.Close(con)
 	log.Printf("connection to %s established", *dsn)
 
 	// An index created above is inactive until it is added (built).

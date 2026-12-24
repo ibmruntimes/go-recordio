@@ -20,7 +20,7 @@ if [[ -z "$COB2" ]]; then
 	./extract.sh
 else
 
-	STEPLIB=IGY.V6R4M0.SIGYCOMP "$COB2" -q64 -vV -comprc_ok=8 -q"list,LP(64)" -qexportall -c xd2c.cbl
+	STEPLIB=IGY.${d}.SIGYCOMP "$COB2" -q64 -vV -comprc_ok=8 -q"list,LP(64)" -qexportall -c xd2c.cbl
 	_C89_L6SYSIX='CEE.SCEELIB(CELQV004):CEE.SCEELIB(CELQS003)' "$COB2" -Wl,dll,lp64 -o XD2DLL xd2c.o
 fi
 go build

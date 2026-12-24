@@ -1,61 +1,49 @@
-Example 1:
+# Legacy v1 record I/O examples
 
-test.go
+The files in this directory exercise the frozen v1 module
+`github.com/ibmruntimes/go-recordio`. New code should use `v2/` and the
+examples in `v2/example-recordio/`.
 
-```
+## Example 1: VSAM record I/O (test.go)
+
+```bash
 go build test.go
+./test "//'HLQ.TESTDB.KEY.PATH'"
 ```
 
-VSAM created by using the crtvsamxsysvar script from the source: 
+Create a VSAM database with the `crtvsamxsysvar` script from
+`git@github.com:MikeFultonDev/samples.git`, branch `Xsysvar`. The script needs Z
+Open Automation Utilities (ZOAU).
 
-```
-git@github.com:MikeFultonDev/samples.git, branch Xsysvar.
+## Example 2: PDS member reader (testpds.go)
 
-```
-Note: to use this you also need Z Open Automation Utilities (ZOAU) installed.
-
-
-Example 2:
-
-testpds.go
-
-```
+```bash
 go build testpds.go
+./testpds
 ```
 
+The program reads the PDS member `SYS1.MACLIB(EXCP)` and prints it on the
+screen.
 
-Reading the PDS member SYS1.MACLIB(EXCP) and print it on the screen
+## Example 3: Batch SYSIN to SYSPRINT (batch1.go)
 
-
-Example 3:
-
-batch1.go
-
-```
+```bash
 go build batch1.go
-
 cp -X batch1 "//'YOUR.GO.PDSE(BATCH1)'"
 ```
 
-gobatch.jcl constains a sample JCL which you have to modify.
+`gobatch.jcl` contains a sample JCL job. Modify the job card, data set names
+and PDSE member. The example copies SYSIN to SYSPRINT.
 
-This example copies SYSIN to SYSPRINT
+## Example 4: Batch Go output (batch2.go)
 
-
-Example 4:
-
-batch2.go
-
-```
+```bash
 go build batch2.go
-
 cp -X batch2 "//'YOUR.GO.PDSE(BATCH2)'"
 ```
 
-gobatch.jcl constains a sample JCL which you have to modify.
+`gobatch.jcl` contains a sample JCL job. Modify it for `PGM=BATCH2`. The
+example sends Go `print()` output to SYSPRINT.
 
-This example sends GO print() etc output to SYSPRINT
-
-** Note that BATCH mode is not officially supported, it is only 
-used to demonstrate this package.
-
+Batch mode is not officially supported. The batch examples only demonstrate
+this package.

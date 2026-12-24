@@ -3,10 +3,12 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
-	"github.com/ibmruntimes/go-recordio/v2/utils"
+	"log"
 	"reflect"
 	"strings"
 	"unsafe"
+
+	"github.com/ibmruntimes/go-recordio/v2/utils"
 )
 
 // Define PLIST to match PLI structure with memory alignment
@@ -135,7 +137,6 @@ func fillDVCB(plist31 *PLIST) {
 	// Convert fields to EBCDIC
 	utils.AtoE(plist31.DVCB_Connect.DVCB_TAG[:])
 	utils.AtoE(plist31.DVCB_Connect.DVCB_TAG2[:])
-	utils.AtoE((*[2]byte)(unsafe.Pointer(&plist31.DVCB_Connect.DVCB_VERSION))[:])
 	utils.AtoE((*[1]byte)(unsafe.Pointer(&plist31.DVCB_Connect.DVCB_RUNTIME_ENV))[:])
 	utils.AtoE(plist31.DVCB_Connect.DVCB_SSID[:])
 	utils.AtoE(plist31.sendArea[:])
@@ -236,15 +237,6 @@ func parseAndPrintOutput(sqldaArea SQLDA, recA []byte, Length int32, rowsReturne
 
 }
 
-type record_T struct {
-	keyID     int16
-	dataNameL int16
-	dataName  [9]byte
-	dataDept  int16
-	dataJob   [5]byte
-	dataYrs   int16
-}
-
 func requestDVM(plist31 *PLIST, req string) {
 	var code [4]byte
 	copy(code[:], req)
@@ -265,10 +257,17 @@ func call(mod2 *utils.ModuleInfo, plist31 *PLIST) {
 
 func main() {
 	// Allocate and initialize PLIST
-	siz := (int((reflect.TypeOf((*PLIST)(nil)).Elem()).Size()))
+	siz := int(reflect.TypeOf((*PLIST)(nil)).Elem().Size())
 	plist31 := (*PLIST)(unsafe.Pointer(utils.Malloc31(siz)))
+	if plist31 == nil {
+		log.Fatalf("Failed to allocate 31-bit storage for PLIST")
+	}
+	defer utils.Free(unsafe.Pointer(plist31))
 
 	mod2 := utils.LoadMod("AVZCLIEN")
+	if mod2 == nil {
+		log.Fatalf("Failed to load module AVZCLIEN")
+	}
 	defer mod2.Free()
 
 	copy(plist31.sqldaArea.SQLDAID[:], "SQLDA   ")
@@ -308,6 +307,4 @@ func main() {
 	//// CLOSE ////
 	requestDVM(plist31, "CLOS")
 	call(mod2, plist31)
-
-	utils.Free(unsafe.Pointer(plist31))
 }

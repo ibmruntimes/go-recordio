@@ -1,25 +1,25 @@
-An example of using the USS assembly interface
+# Process tree example
 
-To build
-```
-go build -o pstree
-```
+This example calls the USS assembler service BPX4GTH through `utils.Bpxcall`
+and prints the process list as a tree with PID, parent PID and command line.
+It uses the `Pgtha`, `Pgthb`, `Pgthc` and `Pgthf` DSECT layouts for the input
+parameter area and the returned output area.
 
-To run
-```
-./pstree
-```
-
-This is an example of calling BPX4GTH
-
+BPX4GTH is one of the USS assembler callable services described in:
 https://www.ibm.com/docs/en/zos/2.5.0?topic=64-bpx4gth-getthent-example
 
-BPX4GTH is just one example out of the USS assembler callable services.
-They can be accessed with utils.Bpxcall with different offsets.
+The USS assembler services are AMODE 64. The example needs no below-the-bar
+storage or save area. Each BPX4GTH call returns the next process in the output
+area. The example extracts the PGTHC process information and the PGTHF command
+text, converts the command from EBCDIC and draws the tree.
 
-All these services are available in amode-64,  we don't need to allocate below-the-bar storage for them nor need to allocate save area.
+## Build and run
 
-In this example, we use the Pgtha DSECT for input argument and the Pgthc, Pgthf DSECT for return data.
+```bash
+go build -o pstree
+./pstree
+./pstree -A
+```
 
-We obtain a list of processes with pid, ppid and arguments and draw a tree like diagram to standard output.
-
+By default the tree uses Unicode box drawing characters. The `-A` flag selects
+ASCII box characters.
