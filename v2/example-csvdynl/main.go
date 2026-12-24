@@ -70,18 +70,19 @@ type Lnklst struct {
 }
 
 func main() {
+	// Locate the CSVDYNL entry point through the CVT control blocks.
 	pc := uintptr(*(*int32)(unsafe.Pointer(uintptr(*(*uint32)(unsafe.Pointer(uintptr(*(*uint32)(unsafe.Pointer(uintptr(0) + 16))) + 193*4))) + 112*4)))
 	parm := utils.Malloc31(int((reflect.TypeOf((*CsvdynlParm)(nil)).Elem()).Size()))
-	if parm == unsafe.Pointer(uintptr(0)) {
+	if parm == nil {
 		log.Fatalf("Failed to malloc31 parm")
 	}
 	defer utils.Free(parm)
 	anslen := uint32(2048)
 	answer := utils.Malloc31(int(anslen))
-	if answer == unsafe.Pointer(uintptr(0)) {
+	if answer == nil {
 		log.Fatalf("Failed to malloc31 answer")
 	}
-	defer utils.Free(answer)
+	defer func() { utils.Free(answer) }()
 	p := (*CsvdynlParm)(parm)
 	p.Request = LIST
 	p.AnsAddr = uint32(uintptr(answer))
@@ -93,9 +94,12 @@ func main() {
 	q := (*Dlaahdr)(answer)
 	if rc == 4 && rn == 0x403 {
 		anslen = q.Len
+		if anslen == 0 {
+			log.Fatalf("CSVDYNL returned zero length")
+		}
 		utils.Free(answer)
 		answer = utils.Malloc31(int(anslen))
-		if answer == unsafe.Pointer(uintptr(0)) {
+		if answer == nil {
 			log.Fatalf("Failed to malloc31 answer")
 		}
 		p.AnsAddr = uint32(uintptr(answer))
@@ -110,21 +114,24 @@ func main() {
 	utils.EtoA(dlaals.LnkLstName[:])
 	fmt.Printf("Name: %s\n", string(dlaals.LnkLstName[:]))
 	dlaads := (*Dlaads)(unsafe.Pointer(uintptr(dlaals.DlaadsAddr)))
-	lnklst := make([]Lnklst, int(dlaals.NumDlaads))
-	for i := 0; i < int(dlaals.NumDlaads); i++ {
-		if (dlaads.Flags & 0x80) == 0x80 {
-			lnklst[i].Afp = true
-		}
-		if (dlaads.Flags & 0x20) == 0x20 {
-			lnklst[i].Sms = true
+	lnklst := make([]Lnklst, 0, int(dlaals.NumDlaads))
+	for i := 0; i < int(dlaals.NumDlaads) && dlaads != nil; i++ {
+		entry := Lnklst{
+			Afp: (dlaads.Flags & 0x80) == 0x80,
+			Sms: (dlaads.Flags & 0x20) == 0x20,
 		}
 		utils.EtoA(dlaads.Volser[:])
-		utils.EtoA(dlaads.Dsname[:dlaads.NameLen])
-		lnklst[i].Volser = string(dlaads.Volser[:])
-		lnklst[i].Dsname = string(dlaads.Dsname[:dlaads.NameLen])
+		entry.Volser = string(dlaads.Volser[:])
+		nameLen := int(dlaads.NameLen)
+		if nameLen > len(dlaads.Dsname) {
+			nameLen = len(dlaads.Dsname)
+		}
+		utils.EtoA(dlaads.Dsname[:nameLen])
+		entry.Dsname = string(dlaads.Dsname[:nameLen])
+		lnklst = append(lnklst, entry)
 		dlaads = (*Dlaads)(unsafe.Pointer(uintptr(dlaads.NextAddr)))
 	}
-	for i := 0; i < int(dlaals.NumDlaads); i++ {
-		fmt.Printf("%+v\n", lnklst[i])
+	for _, entry := range lnklst {
+		fmt.Printf("%+v\n", entry)
 	}
 }

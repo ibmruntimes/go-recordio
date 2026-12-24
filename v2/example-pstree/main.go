@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"unsafe"
+
 	"github.com/ibmruntimes/go-recordio/v2/utils"
 )
 
@@ -242,37 +243,48 @@ func main() {
 	parms[5] = unsafe.Pointer(&rc)
 	parms[6] = unsafe.Pointer(&rn)
 	outlines := make([]Outline, 0)
-	for true {
+	for {
 		utils.Bpxcall(parms[:], BPX4GTH)
 		if rv == -1 {
 			if rc != 143 {
 				log.Fatalf("BPX4GTH errno %d reason %x\n", rc, rn)
-			} else {
-				break
 			}
+			break
+		}
+		if rv != 0 {
+			break
 		}
 		var gthc *Pgthc
 		var gthf *Pgthf
-		if rv == 0 {
-			for i := 0; i < 5000; i += 4 {
-				tag := *(*uint32)(unsafe.Pointer(&outdata[i]))
-				switch {
-				case tag == 0x87a38883:
+		for i := 0; i+4 <= len(outdata); i += 4 {
+			tag := *(*uint32)(unsafe.Pointer(&outdata[i]))
+			switch tag {
+			case 0x87a38883:
+				if gthc == nil {
 					gthc = (*Pgthc)(unsafe.Pointer(&outdata[i]))
-				case tag == 0x87a38886:
+				}
+			case 0x87a38886:
+				if gthf == nil {
 					gthf = (*Pgthf)(unsafe.Pointer(&outdata[i]))
-					break
 				}
 			}
-			if uintptr(unsafe.Pointer(gthf)) != 0 && gthf.Len > 0 {
-				convCommand(gthf.Command[:gthf.Len-1])
-				outlines = append(outlines, Outline{gthc.Pid, gthc.Ppid, string(gthf.Command[:gthf.Len-1])})
+			if gthc != nil && gthf != nil {
+				break
 			}
-			indata.Accesspid = PGTHA_NEXT
-			indata.Pid = gthc.Pid
-		} else {
-			break
 		}
+		if gthc == nil {
+			log.Fatalf("BPX4GTH output is missing PGTHC")
+		}
+		if gthf != nil && gthf.Len > 0 {
+			n := int(gthf.Len) - 1
+			if n > len(gthf.Command) {
+				n = len(gthf.Command)
+			}
+			convCommand(gthf.Command[:n])
+			outlines = append(outlines, Outline{gthc.Pid, gthc.Ppid, string(gthf.Command[:n])})
+		}
+		indata.Accesspid = PGTHA_NEXT
+		indata.Pid = gthc.Pid
 	}
 	process(outlines)
 }

@@ -8,8 +8,6 @@ import (
 	"strings"
 	"unsafe"
 
-	//	"unsafe"
-
 	"github.com/ibmruntimes/go-recordio/v2/utils"
 )
 
@@ -89,12 +87,16 @@ func foo() {
 	var progname [1025]byte
 	var dbg DwarfDebug
 	var err DwarfDebug
-	copy(progname[:], os.Args[0]+"\x00")
-	utils.AtoE(progname[:(len(os.Args[0]) + 1)])
+	arg0 := os.Args[0]
+	if len(arg0) > len(progname)-2 {
+		arg0 = arg0[:len(progname)-2]
+	}
+	copy(progname[:], arg0+"\x00")
+	utils.AtoE(progname[:len(arg0)+1])
 	rc := utils.Cfunc(getFunc(&dll, "dwarf_goff_init_with_PO_filename"), uintptr(unsafe.Pointer(&progname[0])), 0, 0, 0, uintptr(unsafe.Pointer(&dbg)), uintptr(unsafe.Pointer(&err)))
 	if rc != 0 {
 		pc, fn, line, _ := runtime.Caller(1)
-		log.Fatalf("[FATAL] %s [%s:%s:%d]", e, runtime.FuncForPC(pc).Name(), fn, line)
+		log.Fatalf("[FATAL] dwarf_goff_init_with_PO_filename rc=%d [%s:%s:%d]", rc, runtime.FuncForPC(pc).Name(), fn, line)
 	}
 	defer utils.Cfunc(getFunc(&dll, "dwarf_finish"), uintptr(unsafe.Pointer(dbg)), uintptr(unsafe.Pointer(&err)))
 	var section DwarfSection

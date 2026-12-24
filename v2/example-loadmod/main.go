@@ -2,11 +2,13 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"runtime"
 	"time"
 	"unsafe"
+
 	"github.com/ibmruntimes/go-recordio/v2/utils"
 )
 
@@ -18,40 +20,47 @@ type PLIST struct {
 	parm4 [80]byte
 }
 
-func DoPrint(rd *os.File, c chan int) {
+func DoPrint(rd *os.File, done chan<- struct{}) {
+	defer close(done)
+	defer rd.Close()
 	fmt.Printf("DoPrint\n")
 	var buffer [4096]byte
-	n, err := rd.Read(buffer[:])
-	if err != nil {
-		fmt.Printf("Read()  %v\n", err)
-		return
-	}
-	for n > 0 {
-		utils.EtoA(buffer[:n])
-		fmt.Print(string(buffer[:n]))
-		n, err = rd.Read(buffer[:])
+	for {
+		n, err := rd.Read(buffer[:])
+		if n > 0 {
+			data := append([]byte(nil), buffer[:n]...)
+			utils.EtoA(data)
+			fmt.Print(string(data))
+		}
 		if err != nil {
-			fmt.Printf("Read()  %v\n", err)
+			if err != io.EOF {
+				fmt.Printf("Read()  %v\n", err)
+			}
 			return
 		}
 	}
-	c <- 55
 }
 
 func main() {
 	// utils.Trace = true
-	ic := make(chan int)
+	done := make(chan struct{})
 	rd, wr, err := os.Pipe()
 	if err != nil {
 		fmt.Printf("Pipe() %v\n", err)
 		os.Exit(1)
 	}
 	wrstr := fmt.Sprintf("%d", wr.Fd())
-	runtime.CallLeFuncByPtr(runtime.XplinkLibvec+utils.SYS___SETENV_A<<4, []uintptr{uintptr(unsafe.Pointer(&([]byte("_BPXK_JOBLOG"))[0])), uintptr(unsafe.Pointer(&([]byte(wrstr))[0])), 1})
-	go DoPrint(rd, ic)
+	envName := append([]byte("_BPXK_JOBLOG"), 0)
+	envVal := append([]byte(wrstr), 0)
+	runtime.CallLeFuncByPtr(runtime.XplinkLibvec+utils.SYS___SETENV_A<<4, []uintptr{uintptr(unsafe.Pointer(&envName[0])), uintptr(unsafe.Pointer(&envVal[0])), 1})
+	go DoPrint(rd, done)
 
-	siz := (int((reflect.TypeOf((*PLIST)(nil)).Elem()).Size()))
+	siz := int(reflect.TypeOf((*PLIST)(nil)).Elem().Size())
 	plist := (*PLIST)(unsafe.Pointer(utils.Malloc24(siz)))
+	if plist == nil {
+		fmt.Printf("Malloc24 failed\n")
+		return
+	}
 	copy(plist.parm1[:], "AMODE 24 parameter 1")
 	copy(plist.parm2[:], "AMODE 24 parameter 2")
 	copy(plist.parm3[:], "AMODE 24 parameter 3")
@@ -79,8 +88,12 @@ func main() {
 	}
 	utils.Free(unsafe.Pointer(plist))
 
-	siz = (int((reflect.TypeOf((*PLIST)(nil)).Elem()).Size()))
+	siz = int(reflect.TypeOf((*PLIST)(nil)).Elem().Size())
 	plist31 := (*PLIST)(unsafe.Pointer(utils.Malloc31(siz)))
+	if plist31 == nil {
+		fmt.Printf("Malloc31 failed\n")
+		return
+	}
 	copy(plist31.parm1[:], "AMODE 31 parameter 1")
 	copy(plist31.parm2[:], "AMODE 31 parameter 2")
 	copy(plist31.parm3[:], "AMODE 31 parameter 3")
@@ -126,13 +139,11 @@ func main() {
 	} else {
 		fmt.Printf("Failed to load module A64\n")
 	}
-	timeout := make(chan bool, 1)
-	go func() {
-		time.Sleep(2 * time.Second)
-		timeout <- true
-	}()
+	// Closing the write end lets DoPrint drain the pipe and exit.
+	wr.Close()
 	select {
-	case <-ic:
-	case <-timeout:
+	case <-done:
+	case <-time.After(2 * time.Second):
+		fmt.Printf("timeout waiting for joblog output\n")
 	}
 }

@@ -1,26 +1,21 @@
-An example of using the 31-bit module IEANTRT to determine if syslodd is up
+# IEANTRT example
 
-To build
-```
+This example loads the AMODE 31 module `IEANTRT` with `utils.LoadMod` and calls
+it to determine whether `syslogd` is active. It builds an IEANT token parameter
+list with the token name `EZBSYSLOGD`, calls the module with `ModuleInfo.Call`,
+checks the return code and the token return code, then unloads the module.
+
+All arguments passed to an AMODE 31 module must reside below 2 GB. The example
+allocates the complete parameter block with `utils.Malloc31`, converts character
+arguments to EBCDIC and sets the high bit on the last pointer in the OS
+parameter list.
+
+## Build and run
+
+```bash
 go build -o ieantrt
-```
-
-To run
-```
 ./ieantrt
 ```
 
-
-This is an example of loading and using an AMODE-31 module IEANTRT to determine if the service syslogd is up and runing.
-All the arguments for AMODE-31 program must reside below the bar (< 2G address) 
-1. We allocate a structure PLIST that contains all the arguments and return value in below the bar storage with utils.Malloc31()
-2. We set up the arguments, conversion to EBCDIC is neccessary for character arguments.
-3. We set up a standard OS parameter list of an array of 4-byte pointers to the arguments, and turn on the first bit of the address for the last argument.
-4. Use utils.LoadMod() to load IEANTRT
-5. Invoke IEANTRT with mod.Call
-6. Check return code
-7. Determine whether syslogd is active.
-8. Unload module
-9. Free below the bar storage.
-10. Print result.
-
+The output reports the token value as hex bytes and prints `SYSLOGD is ACTIVE`
+or `SYSLOGD is NOT ACTIVE`.

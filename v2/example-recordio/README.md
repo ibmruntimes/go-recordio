@@ -1,85 +1,76 @@
-Example 1:
+# Record I/O examples
 
-test.go
+This directory contains five standalone programs. Build each file separately
+because they are all package `main` in the same directory.
 
-```
+## Example 1: VSAM record I/O (test.go)
+
+```bash
 go build test.go
+./test "//'HLQ.TESTDB.KEY.PATH'"
 ```
 
-VSAM created by using the crtvsamxsysvar script from the source: 
+The program opens a VSAM data set, writes records, reads them back, locates a
+record by key with `Flocate`, updates it with `Fupdate` and reads the data set
+again. It also shows the struct overlay helpers from `utils`.
 
-```
-git@github.com:MikeFultonDev/samples.git, branch Xsysvar.
+Create a VSAM database with the `crtvsamxsysvar` script from
+`git@github.com:MikeFultonDev/samples.git`, branch `Xsysvar`. The script needs Z
+Open Automation Utilities (ZOAU).
 
-```
-Note: to use this you also need Z Open Automation Utilities (ZOAU) installed.
+## Example 2: PDS member reader (testpds.go)
 
-
-Example 2:
-
-testpds.go
-
-```
+```bash
 go build testpds.go
+./testpds
+./testpds -i "//'HLQ.MY.PDS(MEMBER)'" -t "rb, lrecl=80, blksize=80, recfm=fb, type=record"
 ```
 
+The default reads `SYS1.MACLIB(EXCP)` and prints each record as ASCII. Use `-i`
+to select another data set or member and `-t` to change the `fopen` options.
 
-Reading the PDS member SYS1.MACLIB(EXCP) and print it on the screen
+## Example 3: Batch SYSIN to SYSPRINT (batch1.go)
 
-
-Example 3:
-
-batch1.go
-
-```
+```bash
 go build batch1.go
-
 cp -X batch1 "//'YOUR.GO.PDSE(BATCH1)'"
 ```
 
-gobatch.jcl constains a sample JCL which you have to modify.
+Copy `gobatch.jcl` and modify the job card, data set names and PDSE member. The
+job runs `PGM=BATCH1` and copies SYSIN records to SYSPRINT with record I/O.
 
-This example copies SYSIN to SYSPRINT
+## Example 4: Batch Go output (batch2.go)
 
-
-Example 4:
-
-batch2.go
-
-```
+```bash
 go build batch2.go
-
 cp -X batch2 "//'YOUR.GO.PDSE(BATCH2)'"
 ```
 
-gobatch.jcl constains a sample JCL which you have to modify.
+Run the same job with `PGM=BATCH2`. The program redirects Go standard output
+and standard error to pipes, reads the lines and writes them to SYSPRINT and
+SYSTERM with record I/O. It uses `zosrecordio.Fdopen` on saved file descriptors
+so the reader goroutines write to the original job output.
 
-This example sends GO print() etc output to SYSPRINT
+Batch mode is not officially supported. The batch examples demonstrate the
+package in a z/OS batch job and are not a supported Go runtime mode.
 
-** Note that BATCH mode is not officially supported, it is only 
-used to demonstrate this package.
+## Example 5: VSAM ESDS (testesds.go)
 
-
-Example 5:
-
-testesds.go
-
-```
+```bash
 go build testesds.go
+./testesds "//'HLQ.ESDS'"
 ```
 
-Reading and writing a VSAM ESDS (entry-sequenced data set). An ESDS
-can be used like a sequential data set: Fwrite appends records,
-Fread reads them sequentially, and Flocate(key, Loc_RBA_EQ) provides
-random access by RBA (pass the RBA as a right-justified binary value,
-4 or 8 bytes). Fupdate updates the last read record in place.
-Fdelrec is not supported for ESDS.
+This program reads and writes a VSAM ESDS (entry-sequenced data set). An ESDS
+works like a sequential data set: `Fwrite` appends records, `Fread` reads them
+in order, and `Flocate(rba, Loc_RBA_EQ)` gives random access by RBA. Pass the RBA
+as a right-justified binary value of 4 or 8 bytes. `Fupdate` updates the last
+record read in place. `Fdelrec` is not supported for ESDS.
 
-Note: when defining the cluster with IDCAMS, code NONINDEXED
-explicitly, otherwise IDCAMS defaults to a KSDS with KEYS(64,0):
+Define the cluster with `NONINDEXED` in IDCAMS. Without it IDCAMS defaults to a
+KSDS with `KEYS(64,0)`:
 
-```
+```text
 DEFINE CLUSTER (NAME(HLQ.ESDS) NONINDEXED LOG(NONE) UNIQUE -
    TRACKS(1,1) RECSZ(80,80))
 ```
-

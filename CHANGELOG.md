@@ -6,15 +6,25 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - `v2/eznosql`: Go bindings for the EzNoSQL (VSAMDB) C API, `znsq_*` entry
-  points of libigwznsqd64.so, including the full IBM reason code table
+  points of `libigwznsqd64.so`, including the full IBM reason code table
 - `v2/example-vsamdb`: example program for a JSON VSAMDB (GitHub issue #7):
-  create/destroy a database and a secondary index, read by primary key,
+  create and destroy a database and a secondary index, read by primary key,
   sequential read over a secondary index, update, delete and statistics
+- `v2/example-ifausage`: IFAUSAGE wrapper example
+- `v2/example-osvrm`: CVT and ECVT VRM extraction example
+- `v2/example-recordio/testesds.go`: VSAM ESDS example
+- `v2.Fdopen`: create a `RecordStream` from an existing file descriptor
+
+### Changed
+- `v2/README.md`, `v2/utils/README.md` and the example READMEs describe the
+  v2 API, package contents and prerequisites
+- Example code uses explicit error checks, balanced allocation and cleanup,
+  and non-copied wait groups
 
 ## [0.0.1] - 2021-10-05
 
 ### Added
 - Added a changelog
 
-[unreleased]: https://github.com/ibm/repo-template/compare/v0.0.1...HEAD
-[0.0.1]: https://github.com/ibm/repo-template/releases/tag/v0.0.1
+[unreleased]: https://github.com/ibmruntimes/go-recordio/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/ibmruntimes/go-recordio/releases/tag/v0.0.1

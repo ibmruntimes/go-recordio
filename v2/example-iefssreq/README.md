@@ -1,22 +1,35 @@
-An example of using the MVS macro IEFSSREQ
+# IEFSSREQ example
 
-To build
-```
+This example calls the MVS macro IEFSSREQ to request subsystem version
+information for the master subsystem. It implements the request through Go
+assembly in `utils/utils.s` with `IefssreqX`. `utils.Iefssreq` locates the
+IEFSSREQ entry point through the CVT and calls it with `SAM31` and `SAM64`
+around the branch.
+
+The macro is AMODE 31 and requires all arguments below the 2 GB bar. The
+example puts the SSOB, SSIB, SSVI and DSA work area in one `utils.Malloc31`
+block and sets the high bit on the last parameter pointer.
+
+IEFSSREQ is an MVS macro described in:
+https://www.ibm.com/docs/en/zos/2.5.0?topic=subsystem-making-request-iefssreq-macro
+
+## Build and run
+
+```bash
 go build -o iefssreq
-```
-
-To run
-```
 ./iefssreq
 ```
 
-IEFSSREQ is a MVS macro described in
-https://www.ibm.com/docs/en/zos/2.5.0?topic=subsystem-making-request-iefssreq-macro
+The example requests function 54, subsystem version information, and prints the
+version string, FMID and subsystem name.
 
-This macro is a 31-bit macro and its entry point is acquired by navigating mvs control blocks.
-In this example, it is implemented directly in Go assembly in utils/utils.s function IefssreqX
-You can find out how to obtain the entry point by assembling IEFSSREQ with HLASM.
-The Go assembly follows the same method. The extra wrap of SAM31 and SAM64 around BALR is for address mode switch to amode-31 and back.
-This macro requires all its arguments to be in below-the-bar storage, so in this example we put them in a structure and acquire
-the storage with utils.Malloc31. 
-All character arguments are converted to EBCIDC with utils.AtoE
+Implementation steps:
+
+1. Allocate the `PLIST`, SSOB, SSIB and SSVI structures below the bar with
+   `utils.Malloc31`.
+2. Set the structure identifiers, lengths and function code, and convert the
+   character identifiers to EBCDIC.
+3. Set up the standard OS parameter list with 4-byte pointers and the high bit
+   on the last pointer.
+4. Call `utils.Iefssreq`.
+5. Check the return code and print the SSVI fields.

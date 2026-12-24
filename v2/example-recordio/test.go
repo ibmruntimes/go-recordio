@@ -17,8 +17,6 @@ const FIXED_PRODID_SIZE = 4
 const FIXED_KEY_SIZE = 16
 const FIXED_VAL_SIZE = 16
 
-var stream = zosrecordio.RecordStream{}
-
 type FixedHeader_T struct {
 	inactive      byte
 	reserved      byte
@@ -35,81 +33,85 @@ type FixedHeader_T struct {
 	filterXLen    uint16
 }
 
-var buff = FixedHeader_T{}
+func mustStream(stream zosrecordio.RecordStream) zosrecordio.RecordStream {
+	if stream.Nil() {
+		utils.Perror()
+		log.Fatal("Fopen returned a null stream")
+	}
+	return stream
+}
 
 func main() {
 	var num int
-	var numu int
-	var key0[FIXED_KEY_SIZE]byte
 	log.SetFlags(log.Lshortfile)
+
+	var buff FixedHeader_T
 	buffbytes := utils.ConvertTypeToSlice(&buff)
+
 	if len(os.Args) < 2 {
 		fmt.Println("Provide an argument of the form \"//'HLQ.DBNAME'\"")
 		return
 	}
 	Dname := os.Args[1]
-	stream = zosrecordio.Fopen(Dname, "rb+,type=record")
-	if stream.Nil() {
-		log.Fatal("zero stream")
-	}
-	stream = zosrecordio.Freopen(Dname,"rb+,type=record",stream)
-	if stream.Nil() {
-		log.Fatal("zero stream")
-	}
-	copy(buff.key[:],key0[:])
+
+	stream := mustStream(zosrecordio.Fopen(Dname, "rb+,type=record"))
+	stream = mustStream(zosrecordio.Freopen(Dname, "rb+,type=record", stream))
+
 	copy(buff.key[:], "KEY")
 	copy(buff.val[:], "qrt")
-	stream.Fwrite(buffbytes)
-	stream.Fclose()
-	stream = zosrecordio.Fopen(Dname,"rb+,type=record")
-	if stream.Nil() {
-		log.Fatal("zero stream")
+	if n := stream.Fwrite(buffbytes); n <= 0 {
+		log.Fatalf("Fwrite failed: n=%d err=%v", n, stream.Ferror())
 	}
+	stream.Fclose()
+
+	stream = mustStream(zosrecordio.Fopen(Dname, "rb+,type=record"))
 	num = stream.Fread(buffbytes)
 	eofp := stream.Feof()
 	err := stream.Ferror()
 	fmt.Println("--", num, string(buff.key[:]), string(buff.val[:]), eofp, err)
+
 	myBigSlice := make([]byte, 100, 100)
 	buffp, buffSize := utils.ConvertSliceToType[FixedHeader_T](myBigSlice)
 	fmt.Println("The size of the struct is", buffSize)
-	copy(buff.key[:],key0[:])
 	copy(buffp.key[:], "KEY_AWAY")
 	copy(buffp.val[:], "qrs")
-	stream.Fwrite(myBigSlice[:buffSize])
-	stream.Fclose()
-	stream = zosrecordio.Fopen(Dname,"rb+,type=record")
-	if stream.Nil() {
-		log.Fatal("zero stream")
+	if n := stream.Fwrite(myBigSlice[:buffSize]); n <= 0 {
+		log.Fatalf("Fwrite failed: n=%d err=%v", n, stream.Ferror())
 	}
+	stream.Fclose()
+
+	stream = mustStream(zosrecordio.Fopen(Dname, "rb+,type=record"))
 	for {
 		num = stream.Fread(myBigSlice)
-		if stream.Feof() {
+		if num <= 0 {
 			break
 		}
 		fmt.Println("--", num, string(buffp.key[:]), string(buffp.val[:]))
 	}
+
 	fl := stream.Flocate([]byte("KEY_AWAY"), zosrecordio.Loc_KEY_EQ)
-	fmt.Println(fl)
+	fmt.Println("zosrecordio.Flocate:", fl)
 	if fl == 0 {
 		fmt.Println("good flocate")
 	}
-	fmt.Println("zosrecordio.Flocate:", fl)
 	num = stream.Fread(buffbytes)
+	fmt.Println("read located record:", num)
 	buff.val[0] = 'Y'
 	buff.val[1] = 'X'
-	numu = stream.Fupdate(buffbytes)
-	fmt.Println(numu)
-	numu = stream.Fclose()
-	fmt.Println("close: ", numu)
-	stream = zosrecordio.Fopen(Dname,"rb+,type=record")
-	if !stream.Nil() {
-		fmt.Println("nonzero stream")
+	nu := stream.Fupdate(buffbytes)
+	if nu <= 0 {
+		log.Fatalf("Fupdate failed: n=%d err=%v", nu, stream.Ferror())
 	}
+	fmt.Println("Fupdate:", nu)
+	fmt.Println("close:", stream.Fclose())
+
+	stream = mustStream(zosrecordio.Fopen(Dname, "rb+,type=record"))
 	for {
 		num = stream.Fread(myBigSlice)
-		if stream.Feof() {
+		if num <= 0 {
 			break
 		}
 		fmt.Println("--", num, string(buffp.key[:]), string(buffp.val[:]))
 	}
+	stream.Fclose()
 }

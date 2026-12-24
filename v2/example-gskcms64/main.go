@@ -287,30 +287,28 @@ func foo() {
 	var db uintptr
 	var cnt int32
 	rc := utils.Cfunc(gsk_open_keyring, uintptr(unsafe.Pointer(&ringname[0])), uintptr(unsafe.Pointer(&db)), uintptr(unsafe.Pointer(&cnt)))
-
 	if rc != 0 {
-		fmt.Printf("error %+v\n", errmap[rc])
+		log.Fatalf("gsk_open_keyring failed: rc=0x%x %s", rc, errmap[rc])
 	}
-	defer utils.Cfunc(gsk_close_database, uintptr(unsafe.Pointer(&db)))
+	defer utils.Cfunc(gsk_close_database, db)
 
 	var labels uintptr
 	rc = utils.Cfunc(gsk_get_record_labels, db, 0, uintptr(unsafe.Pointer(&cnt)), uintptr(unsafe.Pointer(&labels)))
 	if rc != 0 {
-		fmt.Printf("error %+v\n", errmap[rc])
+		log.Fatalf("gsk_get_record_labels failed: rc=0x%x %s", rc, errmap[rc])
 	}
 	defer utils.Cfunc(gsk_free_strings, uintptr(cnt), labels)
-	var i int32
-	var gbuf GskBuffer
-	for i = 0; i < cnt; i++ {
+	for i := int32(0); i < cnt; i++ {
 		label := *(*uintptr)(unsafe.Pointer(labels + uintptr(i<<3)))
-		fmt.Printf("%s\n", ebcdicCstringToString(label))
+		labelName := ebcdicCstringToString(label)
+		fmt.Printf("%s\n", labelName)
+		var gbuf GskBuffer
 		rc = utils.Cfunc(gsk_export_certificate, db, label, GSKDB_EXPORT_DER_BASE64, uintptr(unsafe.Pointer(&gbuf)))
 		if rc != 0 {
-			pc, fn, line, _ := runtime.Caller(1)
-			log.Fatalf("[FATAL] %s [%s:%s:%d]", e, runtime.FuncForPC(pc).Name(), fn, line)
+			log.Fatalf("gsk_export_certificate failed for %s: rc=0x%x %s", labelName, rc, errmap[rc])
 		}
-		defer utils.Cfunc(gsk_free_buffer, uintptr(unsafe.Pointer(&gbuf)))
 		fmt.Printf("%s\n", ebcdicBufferToString(gbuf.Data, gbuf.Length))
+		utils.Cfunc(gsk_free_buffer, uintptr(unsafe.Pointer(&gbuf)))
 	}
 
 }

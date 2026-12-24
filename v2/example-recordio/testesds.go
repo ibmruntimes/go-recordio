@@ -23,14 +23,25 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"log"
 	"os"
 
 	"github.com/ibmruntimes/go-recordio/v2"
+	"github.com/ibmruntimes/go-recordio/v2/utils"
 )
 
 const RECSIZE = 80
+
+func mustOpen(name string) zosrecordio.RecordStream {
+	stream := zosrecordio.Fopen(name, "rb+,type=record")
+	if stream.Nil() {
+		utils.Perror()
+		log.Fatal("Fopen returned a null stream")
+	}
+	return stream
+}
 
 // dump reads and prints all records sequentially
 func dump(stream zosrecordio.RecordStream, label string) {
@@ -56,10 +67,7 @@ func main() {
 	Dname := os.Args[1]
 
 	// Append three fixed-length records
-	stream := zosrecordio.Fopen(Dname, "rb+,type=record")
-	if stream.Nil() {
-		log.Fatal("zero stream")
-	}
+	stream := mustOpen(Dname)
 	for _, val := range []string{"AAAA", "BBBB", "CCCC"} {
 		buf := make([]byte, RECSIZE)
 		copy(buf, val)
@@ -72,16 +80,13 @@ func main() {
 	stream.Fclose()
 
 	// Read them back sequentially
-	stream = zosrecordio.Fopen(Dname, "rb+,type=record")
-	if stream.Nil() {
-		log.Fatal("zero stream")
-	}
+	stream = mustOpen(Dname)
 	dump(stream, "sequential")
 
 	// Locate the second record by RBA (records are RECSIZE bytes,
 	// so the second record starts at RBA 80) and update it in place
 	rba := make([]byte, 8)
-	rba[7] = RECSIZE
+	binary.BigEndian.PutUint64(rba, RECSIZE)
 	fl := stream.Flocate(rba, zosrecordio.Loc_RBA_EQ)
 	fmt.Println("Flocate RBA=80:", fl, stream.Ferror())
 	if fl == 0 {
@@ -96,12 +101,9 @@ func main() {
 
 	// Verify the update, then demonstrate that Fdelrec is not
 	// supported for ESDS (it returns an error and the record stays)
-	stream = zosrecordio.Fopen(Dname, "rb+,type=record")
-	if stream.Nil() {
-		log.Fatal("zero stream")
-	}
+	stream = mustOpen(Dname)
 	dump(stream, "after update")
-	rba[7] = 2 * RECSIZE
+	binary.BigEndian.PutUint64(rba, 2*RECSIZE)
 	fl = stream.Flocate(rba, zosrecordio.Loc_RBA_EQ)
 	fmt.Println("Flocate RBA=160:", fl, stream.Ferror())
 	if fl == 0 {
@@ -111,10 +113,7 @@ func main() {
 	stream.Fclose()
 
 	// Final dump: all three records still present
-	stream = zosrecordio.Fopen(Dname, "rb+,type=record")
-	if stream.Nil() {
-		log.Fatal("zero stream")
-	}
+	stream = mustOpen(Dname)
 	dump(stream, "final")
 	stream.Fclose()
 }

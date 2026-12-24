@@ -35,14 +35,16 @@ func foo() {
 		pc, fn, line, _ := runtime.Caller(1)
 		log.Fatalf("[FATAL] %s [%s:%s:%d]", e, runtime.FuncForPC(pc).Name(), fn, line)
 	}
-	// data to pass to COBOL
-	data := uintptr(unsafe.Pointer(&(([]byte("Hello World"))[0])))
+	// Data to pass to COBOL. XDUMP displays the bytes, so they are left in
+	// ASCII. Keep data alive across the call because data is passed as a uintptr.
+	data := []byte("Hello World")
 
 	runtime.LockOSThread() // lock thread
-	utils.ThreadEbcdicMode() // COBOL must run in ebcdic
-	ret := utils.Cfunc(fn,data, 11) // 11 characters
-	utils.ThreadAsciiMode() // restore
-	runtime.UnlockOSThread() // unlock thread
+	defer runtime.UnlockOSThread()
+	utils.ThreadEbcdicMode() // COBOL must run in EBCDIC
+	defer utils.ThreadAsciiMode()
+	ret := utils.Cfunc(fn, uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)))
+	runtime.KeepAlive(data)
 	fmt.Printf("Call COBOL XDUMP returns %d\n", ret)
 }
 func main() {

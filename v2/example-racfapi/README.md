@@ -1,25 +1,25 @@
-An example of using the 31-bit RACFAPI IRRSIM00 
-You will likely encounter safrc 8 , racfrc 8 and reason code 20 (not authorized to used service)
+# RACF API example
 
-To build
-```
-go build -o racfapi
-```
+This example loads the AMODE 31 RACF service module `IRRSIM00` with
+`utils.LoadMod` and calls the usermap function (`FUNC=3`) for the user ID
+`IBMUSER`. It prints the SAF return code, the RACF return code and the RACF
+reason code.
 
-To run
-```
-./racfapi
-```
+Without the required authority you will likely see SAF return code 8, RACF
+return code 8 and a reason code such as 16 or 20. See the IBM documentation:
 
-This is an example of loading and using an AMODE-31 module IRRSIM00 
 https://www.ibm.com/docs/en/zos/2.5.0?topic=descriptions-r-usermap-irrsim00-map-application-user
 
-All the arguments for AMODE-31 program must reside below the bar (< 2G address) 
-1. We allocate a structure PLIST that contains all the arguments and return value in below the bar storage with utils.Malloc31()
-2. We set up the arguments, conversion to EBCDIC is neccessary for character arguments.
-3. We set up a standard OS parameter list of an array of 4-byte pointers to the arguments, and turn on the first bit of the address for the last argument.
-4. Use utils.LoadMod() to load IRRSIM00
-5. Invoke IRRSIM00 with mod.Call
-6. Check return code and return results
-8. Unload module
-9. Free below the bar storage.
+All arguments for an AMODE 31 module must reside below 2 GB. The example
+allocates the complete parameter list with `utils.Malloc31`, sets up the
+standard OS parameter list of 4-byte pointers with the high bit on the last
+pointer, converts the user ID to EBCDIC, calls `IRRSIM00` with
+`ModuleInfo.Call`, checks the return code, unloads the module and frees the
+storage.
+
+## Build and run
+
+```bash
+go build -o racfapi
+./racfapi
+```

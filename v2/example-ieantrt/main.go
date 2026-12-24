@@ -2,9 +2,9 @@ package main
 
 import (
 	"fmt"
+	"github.com/ibmruntimes/go-recordio/v2/utils"
 	"reflect"
 	"unsafe"
-	"github.com/ibmruntimes/go-recordio/v2/utils"
 )
 
 type PLIST struct {
@@ -17,8 +17,12 @@ type PLIST struct {
 
 func main() {
 	// Set up PLIST
-	siz := (int((reflect.TypeOf((*PLIST)(nil)).Elem()).Size()))
+	siz := int(reflect.TypeOf((*PLIST)(nil)).Elem().Size())
 	plist31 := (*PLIST)(unsafe.Pointer(utils.Malloc31(siz)))
+	if plist31 == nil {
+		fmt.Println("Failed to allocate 31-bit storage")
+		return
+	}
 	plist31.toklevel = 0x04 // TOKLEVEL DC A(IEANT_SYSTEM_LEVEL)  = 0x04
 	copy(plist31.tokname[:], "EZBSYSLOGD      ")
 	utils.AtoE(plist31.tokname[:])
@@ -39,7 +43,7 @@ func main() {
 		RC := mod.Call(uintptr(unsafe.Pointer(plist31)))
 		if RC == 0 {
 			if plist31.rc == 0 {
-				fmt.Printf("TOKVALUE %v\n", plist31.tokvalue)
+				fmt.Printf("TOKVALUE % x\n", plist31.tokvalue[:])
 				syslogd = true
 			} else {
 				fmt.Printf("TOKRC 0x%x\n", plist31.rc)

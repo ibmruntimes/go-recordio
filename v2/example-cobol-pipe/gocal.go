@@ -41,11 +41,14 @@ func (cs *SpawnWork) Start() error {
 
 	cs.StdoutPipe, err = cs.Cmd.StdoutPipe()
 	if err != nil {
+		cs.StdinPipe.Close()
 		return fmt.Errorf("failed to create stdout pipe: %w", err)
 	}
 
 	cs.StderrPipe, err = cs.Cmd.StderrPipe()
 	if err != nil {
+		cs.StdinPipe.Close()
+		cs.StdoutPipe.Close()
 		return fmt.Errorf("failed to create stderr pipe: %w", err)
 	}
 
@@ -208,12 +211,21 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error getting executable path: %v", err)
 	}
-	task1 := NewSpawn(exec.Command(filepath.Join(filepath.Dir(me), "pfix")))
-	err = task1.Start()
+	me, err = filepath.Abs(me)
 	if err != nil {
+		log.Fatalf("Error resolving executable path: %v", err)
+	}
+	task1 := NewSpawn(exec.Command(filepath.Join(filepath.Dir(me), "pfix")))
+	if err := task1.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "Fail to start %v\n", err)
 		return
 	}
+	// Drain stderr so the child never blocks on a full pipe.
+	go func() {
+		for line := range task1.Stderr {
+			fmt.Fprint(os.Stderr, string(line))
+		}
+	}()
 	scanner := bufio.NewScanner(os.Stdin)
 	fmt.Println("Enter arithmetic expressions, e.g.\n 200.6 + (232.34/3.1) <enter>\n(Ctrl+D to exit):")
 	for {
@@ -253,7 +265,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Error reading input:", err)
 	}
 	task1.Stdin <- []byte("quit\n")
-	task1.Wait()
+	close(task1.Stdin)
+	if err := task1.Wait(); err != nil {
+		fmt.Fprintln(os.Stderr, "COBOL process exited with error:", err)
+	}
 	fmt.Printf("Bye\n")
-
 }
