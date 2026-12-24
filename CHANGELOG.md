@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
   sequential read over a secondary index, update, delete and statistics
 - `v2/example-ifausage`: IFAUSAGE wrapper example
 - `v2/example-osvrm`: CVT and ECVT VRM extraction example
+- `v2/example-db2-driver`: `database/sql` driver named `zos-db2` for DB2 CLI,
+  using the DSNAOINI file or data set member passed to `sql.Open`
 - `v2/example-recordio/testesds.go`: VSAM ESDS example
 - `v2.Fdopen`: create a `RecordStream` from an existing file descriptor
 
