@@ -18,6 +18,8 @@ All notable changes to this project will be documented in this file.
 - `v2.Fdopen`: create a `RecordStream` from an existing file descriptor
 
 ### Changed
+- Root `README.md` is a short v2 landing page; the frozen v1 API and
+  examples moved to `README-v1.md`
 - `v2/README.md`, `v2/utils/README.md` and the example READMEs describe the
   v2 API, package contents and prerequisites
 - Example code uses explicit error checks, balanced allocation and cleanup,

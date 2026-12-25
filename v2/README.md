@@ -2,8 +2,8 @@
 
 Package `github.com/ibmruntimes/go-recordio/v2` provides record I/O for z/OS and
 low-level access to z/OS system services from Go. All active development
-happens in `v2/`. The root module is legacy and frozen. See `../README.md` for
-the v1 to v2 migration notes.
+happens in `v2/`. The root module is legacy and frozen. See `../README.md` for the v2 quick
+start and `../README-v1.md` for the frozen v1 module.
 
 The package targets z/OS only. It uses `//go:build zos`, and its source files
 do not build on Linux, Windows or other operating systems.
