@@ -179,6 +179,7 @@ components, so read the README in the directory before running it.
 | `example-codepage` | Overrides `utils.EtoA` and `utils.AtoE` with CCSID 037 tables. |
 | `example-csvdynl` | Calls CSVDYNL with `utils.Pc31` and lists the current LNKLST. |
 | `example-db2` | Loads the DB2 ODBC CLI DLL and runs a query. |
+| `example-db2-driver` | Implements a `database/sql` driver named `zos-db2` for DB2 CLI. |
 | `example-dvm` | Calls the DVM server module `AVZCLIEN` with a 31-bit parameter list. |
 | `example-gskcms64` | Loads GSKCMS64 and exports certificates from a keyring. |
 | `example-ieantrt` | Calls the AMODE 31 module IEANTRT to check syslogd. |
