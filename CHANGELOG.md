@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `v2/utils`: SMF real-time interface wrappers for `IFAMQRY`, `IFAMCON`,
+  `IFAMGET`, and `IFAMDSC`, using the control-block entry point lookup and
+  per-call 31-bit DSA
+- `v2/example-smfrt`: query, connect, get, and disconnect example for the SMF
+  real-time interface
 - `v2/eznosql`: Go bindings for the EzNoSQL (VSAMDB) C API, `znsq_*` entry
   points of `libigwznsqd64.so`, including the full IBM reason code table
 - `v2/example-vsamdb`: example program for a JSON VSAMDB (GitHub issue #7):

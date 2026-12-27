@@ -157,6 +157,37 @@ The option constants cover the request types, domains, scopes, data formats,
 unauthorized service levels and flags. Character fields are padded and
 converted to EBCDIC before the call.
 
+### SMF real-time interface
+
+The `Smfrt*` functions call the four SMF real-time interface services:
+`IFAMQRY`, `IFAMCON`, `IFAMGET`, and `IFAMDSC`. `SmfrtCallX` locates each
+AMODE 64 entry point through CVT, SMCA, the vector table, and the entry point
+descriptor, then calls it with a three-address parameter list. It uses a
+per-call 31-bit DSA in R13 and restores the Go register state afterward.
+
+Parameter blocks:
+
+* `SmfrtCNPB` (106 bytes) is the IFAMCON connection parameter block.
+  `SmfrtInitCNPB` converts the resource name to EBCDIC and pads it with blanks.
+* `SmfrtGTPB` (64 bytes) is the IFAMGET get parameter block. The buffer must be
+  at least 32,768 bytes. Flags are `SmfrtGtpbMultiRec` (`0x80`),
+  `SmfrtGtpbEarly30Sub5` (`0x20`), and `SmfrtGtpbNonBlocking` (`0x10`).
+* `SmfrtDSPB` (24 bytes) is the IFAMDSC disconnect parameter block.
+* `SmfrtQRPB` (32 bytes) is the IFAMQRY query parameter block.
+  `SmfrtQrpbExtendedTypes` (`0x8000`) requests the 288-byte extended resource
+  entries. Standard entries are 68 bytes.
+
+Functions:
+
+* `SmfrtIfamqry(qrpb *SmfrtQRPB) (rc, rsn uint32, err error)`
+* `SmfrtIfamcon(cnpb *SmfrtCNPB) (rc, rsn uint32, err error)`
+* `SmfrtIfamget(gtpb *SmfrtGTPB) (rc, rsn uint32, err error)`
+* `SmfrtIfamdsc(dspb *SmfrtDSPB) (rc, rsn uint32, err error)`
+* `SmfrtParseInMemResources(buffer []byte, returnedIMRs uint32, extendedTypes bool) []SmfrtResource`
+  decodes the IFAMQRY output and converts resource names from EBCDIC to ASCII.
+
+Return and reason code constants use the `SmfrtRet*` and `SmfrtRsn*` prefix.
+
 ## Regenerating libvec offsets
 
 `libvec_zos.go` contains the LE library vector offsets used by this package and
