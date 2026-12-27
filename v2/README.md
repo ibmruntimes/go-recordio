@@ -18,7 +18,7 @@ go get github.com/ibmruntimes/go-recordio/v2
 import zosrecordio "github.com/ibmruntimes/go-recordio/v2"
 ```
 
-The package needs Go 1.18 or later because the utility functions use generics.
+The package needs Go 1.25 or later.
 It calls LE C functions through `runtime.CallLeFuncByPtr` and needs no cgo.
 
 ## Record I/O
@@ -206,6 +206,7 @@ each file on its own:
 cd example-recordio
 go build test.go
 go build testpds.go
+go build testpdsdd.go
 go build testesds.go
 ```
 
