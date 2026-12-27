@@ -15,6 +15,8 @@ All notable changes to this project will be documented in this file.
 - `v2/example-db2-driver`: `database/sql` driver named `zos-db2` for DB2 CLI,
   using the DSNAOINI file or data set member passed to `sql.Open`
 - `v2/example-recordio/testesds.go`: VSAM ESDS example
+- `v2/example-recordio/testpdsdd.go`: read a PDS member through a DD
+  allocated with `github.com/ccw-1/go-dynalloc`
 - `v2.Fdopen`: create a `RecordStream` from an existing file descriptor
 
 ### Changed

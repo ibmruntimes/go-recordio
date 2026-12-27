@@ -1,6 +1,6 @@
 # Record I/O examples
 
-This directory contains five standalone programs. Build each file separately
+This directory contains six standalone programs. Build each file separately
 because they are all package `main` in the same directory.
 
 ## Example 1: VSAM record I/O (test.go)
@@ -74,3 +74,16 @@ KSDS with `KEYS(64,0)`:
 DEFINE CLUSTER (NAME(HLQ.ESDS) NONINDEXED LOG(NONE) UNIQUE -
    TRACKS(1,1) RECSZ(80,80))
 ```
+
+## Example 6: PDS member through an allocated DD (testpdsdd.go)
+
+```bash
+go build testpdsdd.go
+./testpdsdd
+./testpdsdd -dd MYDD -d SYS1.MACLIB -m EXCP -t "rb, lrecl=80, blksize=80, recfm=fb, type=record"
+```
+
+This program allocates the PDS to a DD name with `go-dynalloc`, then opens a
+member through that DD with `//DD:ddname(member)` and prints the records. The
+default reads `SYS1.MACLIB(EXCP)` through DD `PDSDD`. The `go-dynalloc` package
+is declared in `v2/go.mod`.
