@@ -150,8 +150,8 @@ API reference. The main groups are:
 * `LoadMod`, `ModuleInfo.Call` and `ModuleInfo.Free` invoke load modules.
 * `utils.Dll` loads DLLs with `dlopen`, resolves symbols and enumerates the
   exported function table.
-* `Bpxcall`, `Iefssreq` and the `Ifausage*` functions invoke z/OS assembly and
-  supervisor services.
+* `Bpxcall`, `Iefssreq`, the `Ifausage*` functions and the `Smfrt*` SMF
+  real-time interface wrappers invoke z/OS assembly and supervisor services.
 * `ConvertTypeToSlice`, `ConvertSliceToType` and the related generics overlay
   Go structs on byte slices.
 * `EtoA` and `AtoE` convert bytes in place between EBCDIC and ASCII.
@@ -185,6 +185,7 @@ components, so read the README in the directory before running it.
 | `example-ieantrt` | Calls the AMODE 31 module IEANTRT to check syslogd. |
 | `example-iefssreq` | Calls the IEFSSREQ macro through Go assembly. |
 | `example-ifausage` | Uses the IFAUSAGE wrapper (`SVC 109`). |
+| `example-smfrt` | Queries, connects, gets, and disconnects SMF in-memory resources with IFAMQRY, IFAMCON, IFAMGET, and IFAMDSC. |
 | `example-loaddll` | Loads the CDA DWARF DLL and lists its sections. |
 | `example-loadmod` | Loads and calls AMODE 24, 31 and 64 load modules. |
 | `example-osvrm` | Reads CVT and ECVT control blocks to print the z/OS VRM. |
